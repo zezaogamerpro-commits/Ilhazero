@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ilha Zero</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+body{background:#0b1320;color:#fff;font-family:Arial,sans-serif;overflow:hidden;width:100vw;height:100vh}
+.tela{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+.tela.ativa{display:flex}
+#menu{background:linear-gradient(160deg,#0b1320,#1d3b5a 60%,#e8833a)}
+#menu h1{font-size:54px;letter-spacing:4px;text-shadow:0 4px 0 #000}
+.btn{background:#e8833a;border:0;color:#fff;font-size:20px;font-weight:bold;padding:14px 40px;border-radius:12px;min-width:240px;cursor:pointer}
+.btn.sec{background:#2b4a6b}
+.btn:active{transform:scale(.96)}
+#lobby{background:#101c2e}
+#listaJog{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;width:min(90vw,700px)}
+.jog{background:#2b4a6b;border-radius:4px;height:22px;font-size:10px;text-align:center;line-height:22px;overflow:hidden}
+#chars{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:90vw}
+.char{background:#1d3b5a;border:3px solid transparent;border-radius:10px;padding:8px 12px;font-size:13px;text-align:center;cursor:pointer}
+.char.sel{border-color:#e8833a}
+#jogo{background:#000}
+#cv{width:100%;height:100%;display:block;background:#2d5a3a}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hud *{pointer-events:auto}
+#barraVida{position:absolute;left:12px;top:12px;width:180px;height:14px;background:#400;border-radius:7px;overflow:hidden}
+#vida{height:100%;width:100%;background:#3ddc54}
+#infoTopo{position:absolute;right:12px;top:12px;text-align:right;font-size:14px;text-shadow:0 1px 2px #000}
+#joy{position:absolute;left:30px;bottom:30px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.15)}
+#joyP{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;background:rgba(255,255,255,.45)}
+.bhud{position:absolute;width:64px;height:64px;border-radius:50%;background:rgba(232,131,58,.6);border:2px solid #fff;font-size:12px;font-weight:bold;display:flex;align-items:center;justify-content:center}
+#fim{background:rgba(0,0,0,.85)}
+</style>
+</head>
+<body>
+
+<div id="menu" class="tela ativa">
+  <h1>ILHA ZERO</h1>
+  <button class="btn" id="bJogar">JOGAR</button>
+  <button class="btn sec" id="bChars">PERSONAGENS</button>
+  <button class="btn sec" id="bConfig">CONTROLES E HUD</button>
+  <button class="btn sec" id="bConta">CONTA</button>
+  <button class="btn sec" id="bSuporte">SUPORTE</button>
+</div>
+
+<div id="lobby" class="tela">
+  <h2>LOBBY</h2>
+  <div>Mapa: <select id="selMapa"><option value="0">Ilha Zero</option><option value="1">Sertão Alto</option><option value="2">Gelo Norte</option></select></div>
+  <div id="chars"></div>
+  <div id="tempoLobby">Partida começa em 30s</div>
+  <div id="listaJog"></div>
+  <button class="btn" id="bComecar">COMEÇAR AGORA</button>
+  <button class="btn sec" id="bVoltar">VOLTAR</button>
+</div>
+
+<div id="jogo" class="tela">
+  <canvas id="cv"></canvas>
+  <div id="hud">
+    <div id="barraVida"><div id="vida"></div></div>
+    <div id="infoTopo"></div>
+    <div id="joy"><div id="joyP"></div></div>
+    <div class="bhud" id="bTiro" style="right:40px;bottom:60px">TIRO</div>
+    <div class="bhud" id="bRec" style="right:120px;bottom:30px">RECARGA</div>
+    <div class="bhud" id="bTroca" style="right:120px;bottom:110px">TROCA</div>
+    <div class="bhud" id="bPulo" style="right:40px;bottom:140px">PULO</div>
+    <div class="bhud" id="bAgacha" style="right:200px;bottom:60px">AGACHA</div>
+    <div class="bhud" id="bHab" style="right:200px;bottom:140px">HABILID.</div>
+    <div class="bhud" id="bParaq" style="right:40px;bottom:220px;display:none">PARAQ.</div>
+  </div>
+</div>
+
+<div id="fim" class="tela">
+  <h1 id="fimTit"></h1>
+  <div id="fimInfo"></div>
+  <button class="btn" id="bDeNovo">JOGAR DE NOVO</button>
+  <button class="btn sec" id="bMenu2">MENU</button>
+</div>
+
+<script>
+// ===== PARTE 1: dados e telas =====
+const PERSONAGENS=[
+ {nome:'Zé Trovão',hab:'pulo'},{nome:'Luna Vento',hab:'corrida'},
+ {nome:'Capitão Brasa',hab:'fumaca'},{nome:'Dra. Nuvem',hab:'cura'},
+ {nome:'Pedro Sombra',hab:'invisivel'},{nome:'Iara Rio',hab:'escudo'},
+ {nome:'Tonho Sertão',hab:'radar'},{nome:'Mica Faísca',hab:'recarga'}
+];
+let personagemSel=0, mapaSel=0, tempoLobby=30, timerLobby=null;
+
+function mostrar(id){
+ document.querySelectorAll('.tela').forEach(t=>t.classList.remove('ativa'));
+ document.getElementById(id).classList.add('ativa');
+}
+function montarPersonagens(){
+ const c=document.getElementById('chars'); c.innerHTML='';
+ PERSONAGENS.forEach((p,i)=>{
+  const d=document.createElement('div');
+  d.className='char'+(i===personagemSel?' sel':'');
+  d.innerHTML='<b>'+p.nome+'</b><br>'+p.hab;
+  d.onclick=()=>{personagemSel=i;montarPersonagens();};
+  c.appendChild(d);
+ });
+}
+function abrirLobby(){
+ mostrar('lobby'); montarPersonagens();
+ const lista=document.getElementById('listaJog'); lista.innerHTML='';
+ tempoLobby=30; let entrados=1;
+ lista.innerHTML='<div class="jog">Você</div>';
+ clearInterval(timerLobby);
+ timerLobby=setInterval(()=>{
+  tempoLobby--;
+  document.getElementById('tempoLobby').textContent='Partida começa em '+tempoLobby+'s';
+  const novos=Math.min(50-entrados,Math.ceil(Math.random()*4));
+  for(let i=0;i<novos;i++){entrados++;const d=document.createElement('div');d.className='jog';d.textContent='Bot '+entrados;lista.appendChild(d);}
+  if(tempoLobby<=0){clearInterval(timerLobby);iniciarPartida();}
+ },1000);
+}
+document.getElementById('bJogar').onclick=abrirLobby;
+document.getElementById('bChars').onclick=abrirLobby;
+document.getElementById('bVoltar').onclick=()=>{clearInterval(timerLobby);mostrar('menu');};
+document.getElementById('bComecar').onclick=()=>{clearInterval(timerLobby);iniciarPartida();};
+document.getElementById('selMapa').onchange=e=>{mapaSel=+e.target.value;};
+document.getElementById('bDeNovo').onclick=abrirLobby;
+document.getElementById('bMenu2').onclick=()=>mostrar('menu');
+// PARTE 2 continua aqui embaixo// ===== PARTE 2: mundo e partida =====
+const MAPA=6000, TOTAL=50;
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+function ajustar(){cv.width=innerWidth;cv.height=innerHeight;}
+addEventListener('resize',ajustar); ajustar();
+
+const ARMAS=[
+ {n:'Pistola Faísca',dano:12,cad:0.30,pente:12,alc:500,vel:900},
+ {n:'Vespa',dano:9,cad:0.10,pente:30,alc:450,vel:900},
+ {n:'Rifle Corvo',dano:24,cad:0.45,pente:20,alc:800,vel:1200},
+ {n:'Escopeta Trovão',dano:60,cad:0.90,pente:6,alc:220,vel:800},
+ {n:'Sniper Agulha',dano:85,cad:1.40,pente:5,alc:1400,vel:1800},
+ {n:'Revólver Cobra',dano:34,cad:0.70,pente:6,alc:600,vel:1000},
+ {n:'Fuzil Tempestade',dano:18,cad:0.35,pente:30,alc:700,vel:1100},
+ {n:'Mini Furacão',dano:6,cad:0.05,pente:50,alc:350,vel:900},
+ {n:'Besta Relâmpago',dano:45,cad:1.00,pente:4,alc:900,vel:1300},
+ {n:'Cometa',dano:70,cad:1.60,pente:3,alc:600,vel:700},
+ {n:'Arco Aurora',dano:55,cad:1.10,pente:8,alc:900,vel:1100},
+ {n:'Taco Meteoro',dano:40,cad:0.60,pente:999,alc:60,vel:0}
+];
+
+const FASES=[ // espera, encolhe (s), raio final em % do mapa, dano/s
+ [240,60,.70,1],[180,60,.50,2],[120,60,.32,3],[120,60,.18,5],
+ [60,60,.08,7],[30,30,.03,10],[0,30,0,15]
+];
+
+let mundo, jogador, bots, itens, balas, estruturas, zona, fase, tFase, tPartida, rodando=false, tAnt=0;
+
+function aleat(a,b){return a+Math.random()*(b-a);}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+
+function criarLutador(x,y,ehBot,nivel){
+ return {x,y,vx:0,vy:0,vida:100,escudo:0,arma:ARMAS[0],municao:ARMAS[0].pente,
+  tCad:0,vivo:true,ehBot,nivel:nivel||1,angulo:0,estado:'queda',alt:1000,para:false,
+  abates:0,alvo:null,tHab:0,agachado:false,pulo:0};
+}
+
+function gerarMapa(){
+ estruturas=[];
+ const cidades=[[1500,1500],[4500,1800],[3000,4300]];
+ cidades.forEach(c=>{
+  for(let i=0;i<24;i++) estruturas.push({x:c[0]+aleat(-350,350),y:c[1]+aleat(-350,350),w:aleat(50,120),h:aleat(50,120),tipo:'predio'});
+ });
+ for(let i=0;i<40;i++) estruturas.push({x:aleat(300,5700),y:aleat(300,5700),w:aleat(40,90),h:aleat(40,90),tipo:'casa'});
+ itens=[];
+ for(let i=0;i<500;i++){
+  const t=Math.random();
+  itens.push({x:aleat(100,5900),y:aleat(100,5900),
+   tipo:t<.6?'arma':(t<.8?'cura':(t<.92?'colete':'municao')),
+   arma:ARMAS[Math.floor(Math.random()*ARMAS.length)],pego:false});
+ }
+}
+
+function iniciarPartida(){
+ mostrar('jogo'); ajustar(); gerarMapa();
+ jogador=criarLutador(aleat(1500,4500),aleat(1500,4500),false);
+ bots=[];
+ for(let i=0;i<TOTAL-1;i++){
+  const b=criarLutador(aleat(500,5500),aleat(500,5500),true,1+Math.floor(Math.random()*3));
+  b.alt=aleat(300,1000); bots.push(b);
+ }
+ balas=[]; fase=0; tFase=0; tPartida=0;
+ zona={x:MAPA/2,y:MAPA/2,r:MAPA*0.72,alvoR:MAPA*0.72,deX:MAPA/2,deY:MAPA/2,encolhendo:false};
+ rodando=true; tAnt=performance.now();
+ requestAnimationFrame(laco);
+}
+
+function atirar(l,ang){
+ if(l.tCad>0||l.municao<=0) return;
+ l.tCad=l.arma.cad; l.municao--;
+ const n=l.arma.n==='Escopeta Trovão'?5:1;
+ for(let i=0;i<n;i++){
+  const a=ang+aleat(-0.04,0.04)*(l.ehBot?(4-l.nivel):1);
+  balas.push({x:l.x,y:l.y,vx:Math.cos(a)*l.arma.vel,vy:Math.sin(a)*l.arma.vel,
+   dano:l.arma.dano,vida:l.arma.alc/l.arma.vel,dono:l});
+ }
+}
+
+function danificar(alvo,dano,autor){
+ if(!alvo.vivo) return;
+ if(alvo.escudo>0){const a=Math.min(alvo.escudo,dano);alvo.escudo-=a;dano-=a;}
+ alvo.vida-=dano;
+ if(alvo.vida<=0){alvo.vivo=false;if(autor)autor.abates++;}
+}
+
+function pegarItens(l){
+ for(const it of itens){
+  if(it.pego||dist(l,it)>40) continue;
+  if(it.tipo==='arma'){l.arma=it.arma;l.municao=it.arma.pente;}
+  else if(it.tipo==='cura') l.vida=Math.min(100,l.vida+30);
+  else if(it.tipo==='colete') l.escudo=Math.min(60,l.escudo+40);
+  else l.municao=l.arma.pente;
+  it.pego=true;
+ }
+}
+
+function atualizarZona(dt){
+ tFase+=dt;
+ const f=FASES[fase]; if(!f) return;
+ if(tFase<f[0]){zona.encolhendo=false;return;}
+ if(!zona.encolhendo){
+  zona.encolhendo=true; zona.deR=zona.r; zona.deX=zona.x; zona.deY=zona.y;
+  zona.alvoR=MAPA*f[2]*0.5; 
+  zona.alvoX=zona.x+aleat(-300,300); zona.alvoY=zona.y+aleat(-300,300);
+ }
+ const p=Math.min(1,(tFase-f[0])/f[1]);
+ zona.r=zona.deR+(zona.alvoR-zona.deR)*p;
+ zona.x=zona.deX+(zona.alvoX-zona.deX)*p;
+ zona.y=zona.deY+(zona.alvoY-zona.deY)*p;
+ if(p>=1){fase++;tFase=0;zona.encolhendo=false;}
+}
+
+function moverLutador(l,dt){
+ if(l.estado==='queda'){
+  l.alt-=(l.para?60:300)*dt;
+  if(l.alt<=0){l.alt=0;l.estado='terra';l.para=false;}
+ }
+ const vel=l.estado==='queda'?(l.para?180:90):(l.agachado?90:170);
+ l.x=Math.max(0,Math.min(MAPA,l.x+l.vx*vel*dt));
+ l.y=Math.max(0,Math.min(MAPA,l.y+l.vy*vel*dt));
+ if(l.tCad>0) l.tCad-=dt;
+}
+
+function pensarBot(b,dt){
+ if(!b.vivo) return;
+ if(b.estado==='queda'){ b.para=b.alt<250; b.vx=Math.cos(b.angulo); b.vy=Math.sin(b.angulo); return; }
+ // foge da zona
+ const dz=Math.hypot(b.x-zona.x,b.y-zona.y);
+ let alvoX=b.x,alvoY=b.y;
+ if(dz>zona.r*0.85){alvoX=zona.x;alvoY=zona.y;}
+ else{
+  // procura item ou inimigo
+  let melhor=null,md=1e9;
+  for(const it of itens){ if(it.pego) continue; const d=Math.abs(it.x-b.x)+Math.abs(it.y-b.y); if(d<md&&d<500){md=d;melhor=it;} }
+  if(melhor){alvoX=melhor.x;alvoY=melhor.y;}
+ }
+ // inimigo perto
+ const inimigos=[jogador,...bots].filter(o=>o!==b&&o.vivo&&o.estado==='terra');
+ let inim=null,id=1e9;
+ for(const o of inimigos){const d=dist(b,o);if(d<id){id=d;inim=o;}}
+ if(inim&&id<b.arma.alc*0.9){
+  b.angulo=Math.atan2(inim.y-b.y,inim.x-b.x);
+  atirar(b,b.angulo);
+  b.vx=b.vy=0;
+  if(b.municao<=0) b.municao=b.arma.pente;
+ } else {
+  const a=Math.atan2(alvoY-b.y,alvoX-b.x);
+  b.angulo=a; b.vx=Math.cos(a); b.vy=Math.sin(a);
+ }
+}
+
+function laco(t){
+ if(!rodando) return;
+ const dt=Math.min(0.05,(t-tAnt)/1000); tAnt=t; tPartida+=dt;
+ atualizarZona(dt);
+ // jogador
+ jogador.vx=joyX; jogador.vy=joyY;
+ if(jogador.vivo){
+  moverLutador(jogador,dt); pegarItens(jogador);
+  if(jogador.estado==='queda'){
+   document.getElementById('bParaq').style.display='flex';
+  } else document.getElementById('bParaq').style.display='none';
+  if(atirando) atirar(jogador,miraAng);
+ }
+ bots.forEach(b=>{pensarBot(b,dt);moverLutador(b,dt);if(b.estado==='terra')pegarItens(b);});
+ // balas
+ for(const bl of balas){
+  bl.x+=bl.vx*dt; bl.y+=bl.vy*dt; bl.vida-=dt;
+  for(const alvo of [jogador,...bots]){
+   if(alvo.vivo&&alvo!==bl.dono&&alvo.estado==='terra'&&Math.hypot(alvo.x-bl.x,alvo.y-bl.y)<14){
+    danificar(alvo,bl.dano,bl.dono); bl.vida=0; break;
+   }
+  }
+ }
+ balas=balas.filter(b=>b.vida>0);
+ // dano da zona
+ const f=FASES[Math.min(fase,FASES.length-1)];
+ [jogador,...bots].forEach(l=>{
+  if(l.vivo&&l.estado==='terra'&&Math.hypot(l.x-zona.x,l.y-zona.y)>zona.r) danificar(l,f[3]*dt,null);
+ });
+ desenhar();
+ const vivos=bots.filter(b=>b.vivo).length+(jogador.vivo?1:0);
+ document.getElementById('infoTopo').innerHTML='Vivos: '+vivos+'<br>Abates: '+jogador.abates+'<br>Fase '+(Math.min(fase,6)+1)+'<br>Tempo: '+Math.floor(tPartida/60)+':'+String(Math.floor(tPartida%60)).padStart(2,'0');
+ document.getElementById('vida').style.width=Math.max(0,jogador.vida)+'%';
+ if(!jogador.vivo||vivos<=1){fimDePartida(jogador.vivo,vivos);return;}
+ requestAnimationFrame(laco);
+}
+
+function fimDePartida(venceu,vivos){
+ rodando=false;
+ document.getElementById('fimTit').textContent=venceu?'VITÓRIA!':'ELIMINADO';
+ document.getElementById('fimInfo').textContent='Colocação: '+(venceu?1:vivos+1)+' de '+TOTAL+' | Abates: '+jogador.abates;
+ mostrar('fim');
+}
+// PARTE 3 continua aqui embaixo// ===== PARTE 3: desenho, controles e telas extras =====
+let joyX=0, joyY=0, atirando=false, miraAng=0;
+let layoutBotoes=JSON.parse(localStorage.getItem('layoutIlhaZero')||'null');
+
+// ---------- desenho ----------
+function desenhar(){
+ const W=cv.width, H=cv.height;
+ const camX=jogador.x-W/2, camY=jogador.y-H/2;
+ const cores=['#2d5a3a','#c9a063','#cfe3ef'];
+ ctx.fillStyle=cores[mapaSel]; ctx.fillRect(0,0,W,H);
+ // borda do mapa
+ ctx.strokeStyle='#1b6fb5'; ctx.lineWidth=12;
+ ctx.strokeRect(-camX,-camY,MAPA,MAPA);
+ // grade leve
+ ctx.strokeStyle='rgba(0,0,0,.06)'; ctx.lineWidth=1;
+ for(let g=0;g<=MAPA;g+=200){
+  ctx.beginPath();ctx.moveTo(g-camX,-camY);ctx.lineTo(g-camX,MAPA-camY);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-camX,g-camY);ctx.lineTo(MAPA-camX,g-camY);ctx.stroke();
+ }
+ // estruturas
+ for(const e of estruturas){
+  const sx=e.x-camX, sy=e.y-camY;
+  if(sx<-150||sy<-150||sx>W+150||sy>H+150) continue;
+  ctx.fillStyle=e.tipo==='predio'?'#6b6b73':'#8a5a3c';
+  ctx.fillRect(sx,sy,e.w,e.h);
+  ctx.strokeStyle='#222'; ctx.lineWidth=2; ctx.strokeRect(sx,sy,e.w,e.h);
+ }
+ // itens
+ for(const it of itens){
+  if(it.pego) continue;
+  const sx=it.x-camX, sy=it.y-camY;
+  if(sx<-20||sy<-20||sx>W+20||sy>H+20) continue;
+  ctx.fillStyle=it.tipo==='arma'?'#ffd23f':it.tipo==='cura'?'#ff4d6d':it.tipo==='colete'?'#4dabf7':'#bbb';
+  ctx.fillRect(sx-6,sy-6,12,12);
+ }
+ // balas
+ ctx.fillStyle='#fff';
+ for(const b of balas){ctx.fillRect(b.x-camX-2,b.y-camY-2,4,4);}
+ // lutadores
+ [...bots,jogador].forEach(l=>{
+  if(!l.vivo) return;
+  const sx=l.x-camX, sy=l.y-camY;
+  if(sx<-40||sy<-40||sx>W+40||sy>H+40) return;
+  ctx.fillStyle=l===jogador?'#3ddc54':'#e84a4a';
+  ctx.beginPath();ctx.arc(sx,sy,l.agachado?10:14,0,7);ctx.fill();
+  ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+Math.cos(l.angulo)*22,sy+Math.sin(l.angulo)*22);ctx.stroke();
+  if(l.estado==='queda'){
+   ctx.fillStyle=l.para?'rgba(255,255,255,.8)':'rgba(255,255,255,.3)';
+   ctx.beginPath();ctx.arc(sx,sy-20-l.alt*0.03,l.para?22:8,Math.PI,0);ctx.fill();
+  }
+ });
+ // zona azul
+ ctx.save();
+ ctx.beginPath();
+ ctx.rect(0,0,W,H);
+ ctx.arc(zona.x-camX,zona.y-camY,zona.r,0,Math.PI*2,true);
+ ctx.fillStyle='rgba(40,90,255,.28)'; ctx.fill('evenodd');
+ ctx.restore();
+ ctx.strokeStyle='#fff'; ctx.lineWidth=3;
+ ctx.beginPath();ctx.arc(zona.x-camX,zona.y-camY,zona.r,0,7);ctx.stroke();
+ // minimapa
+ const mm=110, mx=W-mm-12, my=70, k=mm/MAPA;
+ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(mx,my,mm,mm);
+ ctx.strokeStyle='#fff'; ctx.lineWidth=1;
+ ctx.beginPath();ctx.arc(mx+zona.x*k,my+zona.y*k,zona.r*k,0,7);ctx.stroke();
+ ctx.fillStyle='#3ddc54'; ctx.fillRect(mx+jogador.x*k-2,my+jogador.y*k-2,4,4);
+ // altitude em queda
+ if(jogador.estado==='queda'){
+  ctx.fillStyle='#fff'; ctx.font='bold 18px Arial';
+  ctx.fillText('Altura: '+Math.floor(jogador.alt)+' m  |  '+(jogador.para?'PARAQUEDAS ABERTO':'QUEDA LIVRE'),W/2-140,40);
+ }
+}
+
+// ---------- joystick ----------
+const joy=document.getElementById('joy'), joyP=document.getElementById('joyP');
+function joyMover(ev){
+ const t=ev.touches?ev.touches[0]:ev, r=joy.getBoundingClientRect();
+ let dx=t.clientX-(r.left+r.width/2), dy=t.clientY-(r.top+r.height/2);
+ const m=Math.hypot(dx,dy), max=r.width/2;
+ if(m>max){dx*=max/m;dy*=max/m;}
+ joyX=dx/max; joyY=dy/max;
+ joyP.style.transform='translate('+dx+'px,'+dy+'px)';
+ if(m>8) jogador.angulo=Math.atan2(dy,dx);
+ if(m>8) miraAng=Math.atan2(dy,dx);
+ ev.preventDefault();
+}
+function joyParar(){joyX=0;joyY=0;joyP.style.transform='translate(0,0)';}
+joy.addEventListener('touchstart',joyMover,{passive:false});
+joy.addEventListener('touchmove',joyMover,{passive:false});
+joy.addEventListener('touchend',joyParar);
+joy.addEventListener('mousedown',e=>{joy._m=true;joyMover(e);});
+addEventListener('mousemove',e=>{if(joy._m)joyMover(e);});
+addEventListener('mouseup',()=>{joy._m=false;joyParar();});
+
+// ---------- botões de ação ----------
+function ligar(id,ini,fim){
+ const el=document.getElementById(id);
+ ['touchstart','mousedown'].forEach(n=>el.addEventListener(n,e=>{ini();e.preventDefault();},{passive:false}));
+ ['touchend','mouseup','mouseleave'].forEach(n=>el.addEventListener(n,()=>{if(fim)fim();}));
+}
+ligar('bTiro',()=>atirando=true,()=>atirando=false);
+ligar('bRec',()=>{jogador.municao=jogador.arma.pente;});
+ligar('bTroca',()=>{const i=ARMAS.indexOf(jogador.arma);jogador.arma=ARMAS[(i+1)%ARMAS.length];jogador.municao=jogador.arma.pente;});
+ligar('bPulo',()=>{if(jogador.estado==='terra')jogador.pulo=0.4;});
+ligar('bAgacha',()=>{jogador.agachado=!jogador.agachado;});
+ligar('bParaq',()=>{if(jogador.estado==='queda')jogador.para=!jogador.para;});
+ligar('bHab',()=>{
+ if(jogador.tHab>0)return;
+ const h=PERSONAGENS[personagemSel].hab;
+ if(h==='cura')jogador.vida=Math.min(100,jogador.vida+30);
+ if(h==='escudo')jogador.escudo=40;
+ if(h==='recarga')jogador.municao=jogador.arma.pente;
+ if(h==='pulo'){jogador.x+=Math.cos(jogador.angulo)*120;jogador.y+=Math.sin(jogador.angulo)*120;}
+ jogador.tHab=20;
+});
+
+// ---------- aplicar layout salvo do HUD ----------
+function aplicarLayout(){
+ if(!layoutBotoes) return;
+ for(const id in layoutBotoes){
+  const el=document.getElementById(id); if(!el) continue;
+  const l=layoutBotoes[id];
+  el.style.left=l.x+'px'; el.style.top=l.y+'px'; el.style.right='auto'; el.style.bottom='auto';
+  el.style.width=l.t+'px'; el.style.height=l.t+'px'; el.style.opacity=l.o;
+ }
+}
+
+// ---------- tela de controles e HUD ----------
+let modoEditar=false;
+document.getElementById('bConfig').onclick=()=>{
+ mostrar('jogo');
+ if(!jogador){jogador=criarLutador(0,0,false);estruturas=[];itens=[];balas=[];bots=[];zona={x:0,y:0,r:1};}
+ modoEditar=true;
+ document.getElementById('infoTopo').innerHTML='MODO EDITAR HUD<br>Arraste os botões<br><u id="salvarHud">SALVAR E SAIR</u>';
+ document.getElementById('bParaq').style.display='flex';
+ ['bTiro','bRec','bTroca','bPulo','bAgacha','bHab','bParaq'].forEach(id=>{
+  const el=document.getElementById(id);
+  el.onpointerdown=ev=>{
+   if(!modoEditar)return;
+   const mover=e2=>{el.style.left=(e2.clientX-32)+'px';el.style.top=(e2.clientY-32)+'px';el.style.right='auto';el.style.bottom='auto';};
+   const soltar=()=>{removeEventListener('pointermove',mover);removeEventListener('pointerup',soltar);};
+   addEventListener('pointermove',mover);addEventListener('pointerup',soltar);
+  };
+ });
+ document.getElementById
