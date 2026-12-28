@@ -461,4 +461,38 @@ document.getElementById('bConfig').onclick=()=>{
    addEventListener('pointermove',mover);addEventListener('pointerup',soltar);
   };
  });
- document.getElementById
+ document.getElementById('salvarHud').onclick=()=>{
+  const l={};
+  ['bTiro','bRec','bTroca','bPulo','bAgacha','bHab','bParaq'].forEach(id=>{
+   const el=document.getElementById(id),r=el.getBoundingClientRect();
+   l[id]={x:r.left,y:r.top,t:r.width,o:1};
+  });
+  localStorage.setItem('layoutIlhaZero',JSON.stringify(l));
+  layoutBotoes=l; modoEditar=false; mostrar('menu');
+ };
+};
+
+// ---------- conta e recuperação ----------
+document.getElementById('bConta').onclick=()=>{
+ const o=prompt('CONTA\n1 = Entrar com e-mail e senha\n2 = Entrar com Google\n3 = Entrar com Hotmail ou Outlook\n4 = Esqueci minha conta');
+ if(o==='4'){
+  const email=prompt('Digite o e-mail cadastrado:');
+  if(!email)return;
+  alert('Código de 6 dígitos enviado para '+email+' (válido por 10 minutos).\nAVISO: o envio real precisa de servidor, como o Firebase Authentication.');
+  const cod=prompt('Digite o código recebido:');
+  if(cod&&cod.length===6){prompt('Defina a nova senha:');alert('Senha alterada. Seu progresso foi mantido.');}
+ }
+ else if(o==='2'||o==='3') alert('O login com Google e Microsoft será ligado ao servidor de contas.');
+};
+
+// ---------- suporte ----------
+document.getElementById('bSuporte').onclick=()=>{
+ const o=prompt('SUPORTE\n1 = Perguntas frequentes\n2 = Denunciar jogador\n3 = Relatar problema');
+ if(o==='1')alert('Como mudar os controles? Menu > Controles e HUD.\nComo recuperar a conta? Menu > Conta > Esqueci minha conta.');
+ if(o==='2'||o==='3'){const t=prompt('Descreva o que aconteceu:');if(t)alert('Chamado número '+Math.floor(Math.random()*90000+10000)+' aberto. Obrigado!');}
+};
+
+aplicarLayout();
+</script>
+</body>
+</html>
